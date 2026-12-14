@@ -19,6 +19,7 @@ const BOUNCE_RATIO = 1.05;
 const ENTRY_STAKE_SOL = 1.0;
 const TARGET_COST_SOL = 5.0;
 const POSITION_CAP_RATIO = 0.97;
+const ORDER_CAP_RATIO = 0.99;
 const ADD_MIN_GAIN = -0.1;
 const TAKE_PROFIT = 0.25;
 const STOP_LOSS = -0.12;
@@ -177,8 +178,12 @@ function dipSignal(tape: MintTape, slot: number): boolean {
   let current = 0;
   for (const point of tape.points) {
     if (point.slot < cutoff) continue;
-    if (point.price > peak) peak = point.price;
-    if (point.price < low) low = point.price;
+    if (point.price >= peak) {
+      peak = point.price;
+      low = point.price;
+    } else if (point.price < low) {
+      low = point.price;
+    }
     current = point.price;
   }
   if (peak <= 0 || !Number.isFinite(low) || current <= 0) return false;
@@ -285,7 +290,7 @@ await runBot({
       const projected = costSol + pendingBuySol(state, mint);
       const room = TARGET_COST_SOL * POSITION_CAP_RATIO - projected;
       if (room <= 0.01) continue;
-      const capSol = Number(state.maxBuyLamports(mint)) / LAMPORTS;
+      const capSol = (Number(state.maxBuyLamports(mint)) / LAMPORTS) * ORDER_CAP_RATIO;
       const size = Math.min(room, capSol, cashLeft - CASH_RESERVE_SOL);
       if (size < 0.01) continue;
       cashLeft -= size;
@@ -306,7 +311,7 @@ await runBot({
       if (slot < (cooldownUntil.get(mint) ?? -Infinity)) continue;
       const tape = tapes.get(mint);
       if (tape === undefined || !dipSignal(tape, slot)) continue;
-      const capSol = Number(state.maxBuyLamports(mint)) / LAMPORTS;
+      const capSol = (Number(state.maxBuyLamports(mint)) / LAMPORTS) * ORDER_CAP_RATIO;
       const size = Math.min(ENTRY_STAKE_SOL, capSol, cashLeft - CASH_RESERVE_SOL);
       if (size < 0.01) continue;
       cashLeft -= size;
